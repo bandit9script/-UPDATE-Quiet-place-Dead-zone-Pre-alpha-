@@ -1,0 +1,1792 @@
+-- ============================================================
+-- BANDIT9 :: TERMINAL MENU (v29.1 — FIXED PLAYER ESP LABELS)
+-- Положи этот LocalScript в StarterPlayerScripts.
+-- ============================================================
+
+local Players           = game:GetService("Players")
+local TweenService      = game:GetService("TweenService")
+local UserInputService  = game:GetService("UserInputService")
+local RunService        = game:GetService("RunService")
+local Workspace         = game:GetService("Workspace")
+local Camera            = Workspace.CurrentCamera
+
+local player   = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------
+-- НАСТРОЙКИ
+------------------------------------------------------------
+local KEY_TO_TOGGLE = Enum.KeyCode.H
+
+local THEMES = {
+    GREEN = {
+        Bg        = Color3.fromRGB(4, 8, 6),
+        Panel     = Color3.fromRGB(6, 14, 10),
+        PanelDark = Color3.fromRGB(3, 9, 6),
+        Accent    = Color3.fromRGB(0, 255, 106),
+        AccentDim = Color3.fromRGB(0, 140, 60),
+        AccentSoft= Color3.fromRGB(0, 90, 45),
+        Text      = Color3.fromRGB(180, 255, 200),
+    },
+    WHITE = {
+        Bg        = Color3.fromRGB(240, 242, 245),
+        Panel     = Color3.fromRGB(255, 255, 255),
+        PanelDark = Color3.fromRGB(225, 229, 235),
+        Accent    = Color3.fromRGB(20, 110, 245),
+        AccentDim = Color3.fromRGB(15, 80, 180),
+        AccentSoft= Color3.fromRGB(215, 230, 255),
+        Text      = Color3.fromRGB(30, 35, 45),
+    },
+    BLUE = {
+        Bg        = Color3.fromRGB(4, 8, 15),
+        Panel     = Color3.fromRGB(6, 13, 24),
+        PanelDark = Color3.fromRGB(3, 8, 16),
+        Accent    = Color3.fromRGB(60, 150, 255),
+        AccentDim = Color3.fromRGB(35, 95, 175),
+        AccentSoft= Color3.fromRGB(20, 65, 130),
+        Text      = Color3.fromRGB(190, 220, 255),
+    },
+    PURPLE = {
+        Bg        = Color3.fromRGB(11, 4, 15),
+        Panel     = Color3.fromRGB(18, 8, 24),
+        PanelDark = Color3.fromRGB(9, 3, 13),
+        Accent    = Color3.fromRGB(185, 85, 255),
+        AccentDim = Color3.fromRGB(115, 55, 175),
+        AccentSoft= Color3.fromRGB(85, 38, 125),
+        Text      = Color3.fromRGB(225, 195, 255),
+    },
+}
+
+local THEME_ORDER = {"GREEN", "WHITE", "BLUE", "PURPLE"}
+local currentThemeName = "GREEN"
+
+local THEME = {}
+for k, v in pairs(THEMES.GREEN) do
+    THEME[k] = v
+end
+
+local themedInstances = {}
+local function themed(inst, prop, key)
+    table.insert(themedInstances, {inst = inst, prop = prop, key = key})
+    inst[prop] = THEME[key]
+    return inst
+end
+
+local themeChangedCallbacks = {}
+local function onThemeChanged(fn)
+    table.insert(themeChangedCallbacks, fn)
+end
+
+local function applyTheme(name)
+    local preset = THEMES[name]
+    if not preset then return end
+    currentThemeName = name
+    for k, v in pairs(preset) do
+        THEME[k] = v
+    end
+    for _, e in ipairs(themedInstances) do
+        if e.inst and e.inst.Parent then
+            pcall(function()
+                e.inst[e.prop] = THEME[e.key]
+            end)
+        end
+    end
+    for _, fn in ipairs(themeChangedCallbacks) do
+        pcall(fn, name)
+    end
+end
+
+local SECTIONS = {
+    {Name = "HOME",     Tag = "home",     Cmd = "cd /home"},
+    {Name = "MISC",     Tag = "misc",     Cmd = "cd /misc"},
+    {Name = "VISUALS",  Tag = "visuals",  Cmd = "cd /gfx/visuals"},
+    {Name = "SKINS",    Tag = "skins",    Cmd = "cd /assets/skins"},
+    {Name = "FABRIC",   Tag = "fabric",   Cmd = "cd /assets/fabric"},
+}
+
+local MATRIX_CHARS = "01"
+
+local rusMap = {
+    ["а"]="a",["б"]="b",["в"]="v",["г"]="g",["д"]="d",["е"]="e",["ё"]="e",["ж"]="zh",["з"]="z",
+    ["и"]="i",["й"]="y",["к"]="k",["л"]="l",["м"]="m",["н"]="n",["о"]="o",["п"]="p",["р"]="r",
+    ["с"]="s",["т"]="t",["у"]="u",["ф"]="f",["х"]="h",["ц"]="ts",["ч"]="ch",["ш"]="sh",["щ"]="sch",
+    ["ъ"]="",["ы"]="y",["ь"]="",["э"]="e",["ю"]="yu",["я"]="ya",
+    ["А"]="A",["Б"]="B",["В"]="V",["Г"]="G",["Д"]="D",["Е"]="E",["Ё"]="E",["Ж"]="Zh",["З"]="Z",
+    ["И"]="I",["Й"]="Y",["К"]="K",["Л"]="L",["М"]="M",["Н"]="N",["О"]="O",["П"]="P",["Р"]="R",
+    ["С"]="S",["Т"]="T",["У"]="U",["Ф"]="F",["Х"]="H",["Ц"]="Ts",["Ч"]="Ch",["Ш"]="Sh",["Щ"]="Sch",
+    ["Ъ"]="",["Ы"]="Y",["Ь"]="",["Э"]="E",["Ю"]="Yu",["Я"]="Ya"
+}
+
+local function sanitizeName(str)
+    if not str or type(str) ~= "string" then return "OBJ" end
+    local translated = string.gsub(str, "[%z\1-\127\194-\244][\128-\191]*", function(char)
+        return rusMap[char] or char
+    end)
+    local clean = string.gsub(translated, "[^%w%s%-_]", "")
+    clean = string.gsub(clean, "^%s+", "")
+    clean = string.gsub(clean, "%s+$", "")
+    if clean == "" then
+        return "OBJ"
+    end
+    return clean
+end
+
+------------------------------------------------------------
+-- ПУБЛИЧНОЕ API
+------------------------------------------------------------
+local API = {}
+API.Callbacks = {
+    OnTabSelected        = function(tabName) end,
+    OnDialogConfirm      = function() end,
+    OnDialogCancel       = function() end,
+    OnBallToggle         = function(state) end,
+    OnEffectTriggered    = function(effectName) end,
+    OnThemeChanged       = function(themeName) end,
+}
+_G.BANDIT9_API = API
+
+onThemeChanged(function(themeName)
+    API.Callbacks.OnThemeChanged(themeName)
+end)
+
+------------------------------------------------------------
+-- ОЧИСТКА СТАРОГО GUI
+------------------------------------------------------------
+local old = playerGui:FindFirstChild("BANDIT9_TERMINAL")
+if old then old:Destroy() end
+
+------------------------------------------------------------
+-- БАЗА
+------------------------------------------------------------
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BANDIT9_TERMINAL"
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.DisplayOrder = 999
+screenGui.Parent = playerGui
+
+------------------------------------------------------------
+-- TOAST NOTIFICATION (Уведомление справа снизу)
+------------------------------------------------------------
+local toastFrame = Instance.new("Frame")
+toastFrame.Name = "ToastNotification"
+toastFrame.AnchorPoint = Vector2.new(1, 1)
+toastFrame.Position = UDim2.new(1, -20, 1, 60)
+toastFrame.Size = UDim2.new(0, 260, 0, 44)
+themed(toastFrame, "BackgroundColor3", "PanelDark")
+toastFrame.BorderSizePixel = 0
+toastFrame.BackgroundTransparency = 1
+toastFrame.ZIndex = 50
+toastFrame.Parent = screenGui
+
+local toastCorner = Instance.new("UICorner")
+toastCorner.CornerRadius = UDim.new(0, 6)
+toastCorner.Parent = toastFrame
+
+local toastStroke = Instance.new("UIStroke")
+themed(toastStroke, "Color", "Accent")
+toastStroke.Thickness = 1
+toastStroke.Transparency = 1
+toastStroke.Parent = toastFrame
+
+local toastLabel = Instance.new("TextLabel")
+toastLabel.BackgroundTransparency = 1
+toastLabel.Size = UDim2.new(1, 0, 1, 0)
+toastLabel.Font = Enum.Font.RobotoMono
+toastLabel.TextSize = 13
+themed(toastLabel, "TextColor3", "Accent")
+toastLabel.Text = "Press [H] to close GUI"
+toastLabel.TextTransparency = 1
+toastLabel.ZIndex = 51
+toastLabel.Parent = toastFrame
+
+local function showToast()
+    toastFrame.Position = UDim2.new(1, -20, 1, 60)
+    toastFrame.BackgroundTransparency = 0.1
+    toastStroke.Transparency = 0.2
+    toastLabel.TextTransparency = 0
+
+    local twIn = TweenService:Create(toastFrame, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Position = UDim2.new(1, -20, 1, -20)
+    })
+    twIn:Play()
+
+    task.delay(3.0, function()
+        local twOutPos = TweenService:Create(toastFrame, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+            Position = UDim2.new(1, -20, 1, 60)
+        })
+        local twOutBg = TweenService:Create(toastFrame, TweenInfo.new(0.4), {BackgroundTransparency = 1})
+        local twOutStr = TweenService:Create(toastStroke, TweenInfo.new(0.4), {Transparency = 1})
+        local twOutTxt = TweenService:Create(toastLabel, TweenInfo.new(0.4), {TextTransparency = 1})
+
+        twOutPos:Play()
+        twOutBg:Play()
+        twOutStr:Play()
+        twOutTxt:Play()
+    end)
+end
+
+------------------------------------------------------------
+-- MATRIX RAIN BACKGROUND
+------------------------------------------------------------
+local matrixHolder = Instance.new("Frame")
+matrixHolder.Name = "MatrixRain"
+matrixHolder.Size = UDim2.new(1, 0, 1, 0)
+matrixHolder.BackgroundTransparency = 1
+matrixHolder.ClipsDescendants = true
+matrixHolder.Visible = false
+matrixHolder.ZIndex = 1
+matrixHolder.Parent = screenGui
+
+local matrixDim = Instance.new("Frame")
+matrixDim.Size = UDim2.new(1, 0, 1, 0)
+matrixDim.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+matrixDim.BackgroundTransparency = 0.35
+matrixDim.BorderSizePixel = 0
+matrixDim.ZIndex = 2
+matrixDim.Parent = matrixHolder
+
+local COLUMN_COUNT = 40
+local columns = {}
+
+for i = 1, COLUMN_COUNT do
+    local colX = (i - 1) / COLUMN_COUNT
+    local col = Instance.new("Frame")
+    col.BackgroundTransparency = 1
+    col.Position = UDim2.new(colX, 0, 0, 0)
+    col.Size = UDim2.new(1 / COLUMN_COUNT, 0, 1, 0)
+    col.ZIndex = 1
+    col.Parent = matrixHolder
+
+    local label = Instance.new("TextLabel")
+    label.BackgroundTransparency = 1
+    label.Size = UDim2.new(1, 0, 1, 0)
+    label.Font = Enum.Font.RobotoMono
+    label.TextSize = 16
+    label.TextYAlignment = Enum.TextYAlignment.Top
+    label.TextXAlignment = Enum.TextXAlignment.Center
+    themed(label, "TextColor3", "Accent")
+    label.TextTransparency = 0.15
+    label.TextWrapped = true
+    label.RichText = false
+    label.ZIndex = 1
+    label.Parent = col
+
+    local chars = {}
+    for r = 1, 40 do
+        chars[r] = MATRIX_CHARS:sub(math.random(1, #MATRIX_CHARS), math.random(1, #MATRIX_CHARS))
+    end
+    label.Text = table.concat(chars, "\n")
+
+    columns[i] = {
+        label = label,
+        speed = math.random(40, 140) / 10,
+        offset = math.random(0, 1000),
+    }
+end
+
+local matrixConn
+local function startMatrix()
+    if matrixConn then return end
+    matrixConn = RunService.RenderStepped:Connect(function(dt)
+        for _, c in ipairs(columns) do
+            c.offset = c.offset + dt * c.speed * 20
+            c.label.Position = UDim2.new(0, 0, 0, (c.offset % 800) - 800)
+        end
+    end)
+end
+local function stopMatrix()
+    if matrixConn then
+        matrixConn:Disconnect()
+        matrixConn = nil
+    end
+end
+
+------------------------------------------------------------
+-- ГЛАВНОЕ ОКНО
+------------------------------------------------------------
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.AnchorPoint = Vector2.new(0.5, 0.5)
+main.Position = UDim2.new(0.5, 0, 0.5, 0)
+main.Size = UDim2.new(0, 0, 0, 0)
+themed(main, "BackgroundColor3", "Bg")
+main.BorderSizePixel = 0
+main.ClipsDescendants = true
+main.ZIndex = 5
+main.Visible = false
+main.Parent = screenGui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 6)
+mainCorner.Parent = main
+
+local mainStroke = Instance.new("UIStroke")
+themed(mainStroke, "Color", "Accent")
+mainStroke.Thickness = 1.5
+mainStroke.Transparency = 0.1
+mainStroke.Parent = main
+
+local glow1 = Instance.new("UIStroke")
+themed(glow1, "Color", "Accent")
+glow1.Thickness = 4
+glow1.Transparency = 0.85
+glow1.Parent = main
+
+------------------------------------------------------------
+-- ШАПКА / TOPBAR
+------------------------------------------------------------
+local topBar = Instance.new("Frame")
+topBar.Name = "TopBar"
+topBar.Size = UDim2.new(1, 0, 0, 40)
+themed(topBar, "BackgroundColor3", "PanelDark")
+topBar.BorderSizePixel = 0
+topBar.ZIndex = 6
+topBar.Parent = main
+
+local topLine = Instance.new("Frame")
+themed(topLine, "BackgroundColor3", "Accent")
+topLine.BorderSizePixel = 0
+topLine.Size = UDim2.new(1, 0, 0, 1)
+topLine.Position = UDim2.new(0, 0, 1, -1)
+topLine.ZIndex = 6
+topLine.Parent = topBar
+
+local dotsHolder = Instance.new("Frame")
+dotsHolder.BackgroundTransparency = 1
+dotsHolder.Position = UDim2.new(0, 14, 0.5, -5)
+dotsHolder.Size = UDim2.new(0, 60, 0, 10)
+dotsHolder.ZIndex = 6
+dotsHolder.Parent = topBar
+
+local dotColors = {Color3.fromRGB(255, 90, 90), Color3.fromRGB(255, 210, 80), Color3.fromRGB(80, 200, 120)}
+for i, c in ipairs(dotColors) do
+    local dot = Instance.new("Frame")
+    dot.Size = UDim2.new(0, 10, 0, 10)
+    dot.Position = UDim2.new(0, (i - 1) * 18, 0, 0)
+    dot.BackgroundColor3 = c
+    dot.ZIndex = 6
+    dot.Parent = dotsHolder
+    local dc = Instance.new("UICorner")
+    dc.CornerRadius = UDim.new(1, 0)
+    dc.Parent = dot
+end
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.BackgroundTransparency = 1
+titleLabel.Position = UDim2.new(0, 90, 0, 0)
+titleLabel.Size = UDim2.new(1, -105, 1, 0)
+titleLabel.Font = Enum.Font.RobotoMono
+titleLabel.Text = "root@bandit9:~$"
+themed(titleLabel, "TextColor3", "Accent")
+titleLabel.TextSize = 16
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.ZIndex = 6
+titleLabel.Parent = topBar
+
+------------------------------------------------------------
+-- WATERMARK
+------------------------------------------------------------
+local watermark = Instance.new("Frame")
+watermark.Name = "Watermark"
+watermark.AnchorPoint = Vector2.new(0.5, 0)
+watermark.Position = UDim2.new(0.5, 0, 0, -40)
+watermark.Size = UDim2.new(0, 220, 0, 30)
+themed(watermark, "BackgroundColor3", "PanelDark")
+watermark.BorderSizePixel = 0
+watermark.ZIndex = 10
+watermark.Parent = screenGui
+
+local wmCorner = Instance.new("UICorner")
+wmCorner.CornerRadius = UDim.new(0, 4)
+wmCorner.Parent = watermark
+
+local wmStroke = Instance.new("UIStroke")
+themed(wmStroke, "Color", "Accent")
+wmStroke.Thickness = 1
+wmStroke.Transparency = 0.1
+wmStroke.Parent = watermark
+
+local wmLabel = Instance.new("TextLabel")
+wmLabel.BackgroundTransparency = 1
+wmLabel.Size = UDim2.new(1, 0, 1, 0)
+wmLabel.Font = Enum.Font.RobotoMono
+wmLabel.Text = "> BANDIT9_"
+themed(wmLabel, "TextColor3", "Accent")
+wmLabel.TextSize = 16
+wmLabel.ZIndex = 10
+wmLabel.Parent = watermark
+
+task.spawn(function()
+    while watermark.Parent do
+        wmLabel.Text = "> BANDIT9_"
+        task.wait(0.5)
+        wmLabel.Text = "> BANDIT9"
+        task.wait(0.5)
+    end
+end)
+
+------------------------------------------------------------
+-- БОКОВАЯ ПАНЕЛЬ
+------------------------------------------------------------
+local sideBar = Instance.new("Frame")
+sideBar.Name = "SideBar"
+sideBar.Position = UDim2.new(0, 0, 0, 40)
+sideBar.Size = UDim2.new(0, 160, 1, -40)
+themed(sideBar, "BackgroundColor3", "Panel")
+sideBar.BorderSizePixel = 0
+sideBar.ZIndex = 6
+sideBar.Parent = main
+
+local sideHeader = Instance.new("TextLabel")
+sideHeader.BackgroundTransparency = 1
+sideHeader.Size = UDim2.new(1, -16, 0, 20)
+sideHeader.Position = UDim2.new(0, 8, 0, 6)
+sideHeader.Font = Enum.Font.RobotoMono
+sideHeader.TextSize = 12
+themed(sideHeader, "TextColor3", "AccentDim")
+sideHeader.TextXAlignment = Enum.TextXAlignment.Left
+sideHeader.Text = "// SECTIONS"
+sideHeader.ZIndex = 6
+sideHeader.Parent = sideBar
+
+local sideLine = Instance.new("Frame")
+sideLine.Name = "SideDivider"
+themed(sideLine, "BackgroundColor3", "AccentSoft")
+sideLine.BorderSizePixel = 0
+sideLine.Size = UDim2.new(0, 1, 1, -40)
+sideLine.Position = UDim2.new(0, 159, 0, 40)
+sideLine.ZIndex = 6
+sideLine.Parent = main
+
+local tabListHolder = Instance.new("Frame")
+tabListHolder.Name = "TabList"
+tabListHolder.BackgroundTransparency = 1
+tabListHolder.Position = UDim2.new(0, 8, 0, 30)
+tabListHolder.Size = UDim2.new(1, -16, 1, -38)
+tabListHolder.ZIndex = 6
+tabListHolder.Parent = sideBar
+
+local sideList = Instance.new("UIListLayout")
+sideList.Padding = UDim.new(0, 4)
+sideList.SortOrder = Enum.SortOrder.LayoutOrder
+sideList.Parent = tabListHolder
+
+local activeIndicator = Instance.new("Frame")
+activeIndicator.Name = "ActiveIndicator"
+activeIndicator.Size = UDim2.new(0, 3, 0, 34)
+activeIndicator.Position = UDim2.new(0, 0, 0, 40)
+themed(activeIndicator, "BackgroundColor3", "Accent")
+activeIndicator.BorderSizePixel = 0
+activeIndicator.ZIndex = 8
+activeIndicator.Parent = main
+
+local activeIndicatorCorner = Instance.new("UICorner")
+activeIndicatorCorner.CornerRadius = UDim.new(1, 0)
+activeIndicatorCorner.Parent = activeIndicator
+
+local activeIndicatorGlow = Instance.new("UIStroke")
+themed(activeIndicatorGlow, "Color", "Accent")
+activeIndicatorGlow.Thickness = 3
+activeIndicatorGlow.Transparency = 0.6
+activeIndicatorGlow.Parent = activeIndicator
+
+------------------------------------------------------------
+-- НАСТРОЙКИ (ШЕСТЕРЁНКА)
+------------------------------------------------------------
+local settingsBtn = Instance.new("TextButton")
+settingsBtn.Name = "SettingsGear"
+settingsBtn.AnchorPoint = Vector2.new(0, 1)
+settingsBtn.Position = UDim2.new(0, 8, 1, -8)
+settingsBtn.Size = UDim2.new(0, 30, 0, 30)
+themed(settingsBtn, "BackgroundColor3", "PanelDark")
+settingsBtn.AutoButtonColor = false
+settingsBtn.Font = Enum.Font.RobotoMono
+settingsBtn.TextSize = 16
+themed(settingsBtn, "TextColor3", "Accent")
+settingsBtn.Text = "CFG"
+settingsBtn.ZIndex = 9
+settingsBtn.Parent = sideBar
+
+local settingsBtnCorner = Instance.new("UICorner")
+settingsBtnCorner.CornerRadius = UDim.new(0, 6)
+settingsBtnCorner.Parent = settingsBtn
+
+local function addBorder(button)
+    local crisp = Instance.new("UIStroke")
+    crisp.Thickness = 1
+    crisp.Transparency = 0.1
+    crisp.LineJoinMode = Enum.LineJoinMode.Miter
+    crisp.Parent = button
+    themed(crisp, "Color", "Accent")
+    return crisp
+end
+
+local function animatePress(button, stroke)
+    local originalThickness = stroke and stroke.Thickness or 1
+    local originalTransparency = stroke and stroke.Transparency or 0.3
+    button.MouseButton1Down:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.07, Enum.EasingStyle.Quad), {
+            Size = button.Size - UDim2.new(0, 4, 0, 3)
+        }):Play()
+        if stroke then
+            TweenService:Create(stroke, TweenInfo.new(0.07), {Transparency = 0, Thickness = originalThickness + 1.5}):Play()
+        end
+    end)
+    button.MouseButton1Up:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.15, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Size = button.Size + UDim2.new(0, 4, 0, 3)
+        }):Play()
+        if stroke then
+            TweenService:Create(stroke, TweenInfo.new(0.25), {Transparency = originalTransparency, Thickness = originalThickness}):Play()
+        end
+    end)
+end
+
+local function animateHover(button, baseColor, hoverColor)
+    button.MouseEnter:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.15), {BackgroundColor3 = hoverColor}):Play()
+    end)
+    button.MouseLeave:Connect(function()
+        TweenService:Create(button, TweenInfo.new(0.15), {BackgroundColor3 = baseColor}):Play()
+    end)
+end
+
+local function clickScan(button)
+    button.MouseButton1Click:Connect(function()
+        local flash = Instance.new("Frame")
+        flash.BackgroundColor3 = THEME.Accent
+        flash.BackgroundTransparency = 0.6
+        flash.BorderSizePixel = 0
+        flash.Size = UDim2.new(0, 4, 1, 0)
+        flash.Position = UDim2.new(0, 0, 0, 0)
+        flash.ZIndex = button.ZIndex + 1
+        flash.Parent = button
+        local target = TweenService:Create(flash, TweenInfo.new(0.35, Enum.EasingStyle.Quad), {
+            Position = UDim2.new(1, -4, 0, 0),
+            BackgroundTransparency = 1,
+        })
+        target:Play()
+        target.Completed:Connect(function() flash:Destroy() end)
+    end)
+end
+
+local settingsBtnStroke = addBorder(settingsBtn)
+animatePress(settingsBtn, settingsBtnStroke)
+onThemeChanged(function()
+    animateHover(settingsBtn, THEME.PanelDark, THEME.AccentSoft)
+end)
+animateHover(settingsBtn, THEME.PanelDark, THEME.AccentSoft)
+clickScan(settingsBtn)
+
+local themePanel = Instance.new("Frame")
+themePanel.Name = "ThemePanel"
+themePanel.AnchorPoint = Vector2.new(0, 1)
+themePanel.Position = UDim2.new(0, 8, 1, -46)
+themePanel.Size = UDim2.new(0, 140, 0, 0)
+themed(themePanel, "BackgroundColor3", "PanelDark")
+themePanel.ClipsDescendants = true
+themePanel.Visible = false
+themePanel.ZIndex = 9
+themePanel.Parent = sideBar
+
+local themePanelCorner = Instance.new("UICorner")
+themePanelCorner.CornerRadius = UDim.new(0, 6)
+themePanelCorner.Parent = themePanel
+addBorder(themePanel)
+
+local themePanelList = Instance.new("UIListLayout")
+themePanelList.Padding = UDim.new(0, 4)
+themePanelList.SortOrder = Enum.SortOrder.LayoutOrder
+themePanelList.Parent = themePanel
+
+local themePanelPad = Instance.new("UIPadding")
+themePanelPad.PaddingTop = UDim.new(0, 6)
+themePanelPad.PaddingLeft = UDim.new(0, 6)
+themePanelPad.PaddingRight = UDim.new(0, 6)
+themePanelPad.PaddingBottom = UDim.new(0, 6)
+themePanelPad.Parent = themePanel
+
+local THEME_LABELS = {
+    GREEN  = "GREEN",
+    WHITE  = "WHITE",
+    BLUE   = "BLUE",
+    PURPLE = "PURPLE",
+}
+
+local themeSwatches = {}
+for i, themeName in ipairs(THEME_ORDER) do
+    local preset = THEMES[themeName]
+    local swatchBtn = Instance.new("TextButton")
+    swatchBtn.Name = themeName
+    swatchBtn.LayoutOrder = i
+    swatchBtn.Size = UDim2.new(1, 0, 0, 28)
+    swatchBtn.BackgroundColor3 = preset.Panel
+    swatchBtn.AutoButtonColor = false
+    swatchBtn.Font = Enum.Font.RobotoMono
+    swatchBtn.TextSize = 12
+    swatchBtn.TextColor3 = preset.Accent
+    swatchBtn.Text = "  " .. THEME_LABELS[themeName]
+    swatchBtn.TextXAlignment = Enum.TextXAlignment.Left
+    swatchBtn.ZIndex = 10
+    swatchBtn.Parent = themePanel
+
+    local swatchCorner = Instance.new("UICorner")
+    swatchCorner.CornerRadius = UDim.new(0, 4)
+    swatchCorner.Parent = swatchBtn
+
+    local checkDot = Instance.new("Frame")
+    checkDot.AnchorPoint = Vector2.new(1, 0.5)
+    checkDot.Position = UDim2.new(1, -8, 0.5, 0)
+    checkDot.Size = UDim2.new(0, 8, 0, 8)
+    checkDot.BackgroundColor3 = preset.Accent
+    checkDot.BackgroundTransparency = (themeName == currentThemeName) and 0 or 1
+    checkDot.BorderSizePixel = 0
+    checkDot.ZIndex = 10
+    checkDot.Parent = swatchBtn
+    local checkDotCorner = Instance.new("UICorner")
+    checkDotCorner.CornerRadius = UDim.new(1, 0)
+    checkDotCorner.Parent = checkDot
+
+    themeSwatches[themeName] = checkDot
+
+    swatchBtn.MouseButton1Click:Connect(function()
+        applyTheme(themeName)
+        for name, dot in pairs(themeSwatches) do
+            dot.BackgroundTransparency = (name == themeName) and 0 or 1
+        end
+    end)
+end
+
+local themePanelOpen = false
+local themePanelTargetSize = UDim2.new(0, 140, 0, #THEME_ORDER * 32 + 12)
+settingsBtn.MouseButton1Click:Connect(function()
+    themePanelOpen = not themePanelOpen
+    if themePanelOpen then
+        themePanel.Visible = true
+        TweenService:Create(themePanel, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Size = themePanelTargetSize}):Play()
+    else
+        local tw = TweenService:Create(themePanel, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Size = UDim2.new(0, 140, 0, 0)})
+        tw:Play()
+        tw.Completed:Connect(function() themePanel.Visible = false end)
+    end
+end)
+
+------------------------------------------------------------
+-- КОНТЕНТ
+------------------------------------------------------------
+local content = Instance.new("Frame")
+content.Name = "Content"
+content.Position = UDim2.new(0, 160, 0, 40)
+content.Size = UDim2.new(1, -160, 1, -40)
+content.BackgroundTransparency = 1
+content.ClipsDescendants = true
+content.ZIndex = 6
+content.Parent = main
+
+local function addLabel(page, text, yPos)
+    local lbl = Instance.new("TextLabel")
+    lbl.BackgroundTransparency = 1
+    lbl.Position = UDim2.new(0, 0, 0, yPos)
+    lbl.Size = UDim2.new(1, 0, 0, 16)
+    lbl.Font = Enum.Font.RobotoMono
+    lbl.TextSize = 12
+    themed(lbl, "TextColor3", "AccentDim")
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.Text = text
+    lbl.ZIndex = 6
+    lbl.Parent = page
+    return lbl
+end
+
+------------------------------------------------------------
+-- СОЗДАНИЕ СТРАНИЦ И ЭЛЕМЕНТОВ
+------------------------------------------------------------
+local pages = {}
+local tabButtons = {}
+local activeTab = nil
+
+local function setActiveTab(name, cmd)
+    if activeTab == name then return end
+    activeTab = name
+    API.Callbacks.OnTabSelected(name)
+
+    for tabName, page in pairs(pages) do
+        local btn = tabButtons[tabName]
+        if tabName == name then
+            page.Visible = true
+            page.Position = UDim2.new(0.06, 0, 0, 0)
+            TweenService:Create(page, TweenInfo.new(0.3, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {Position = UDim2.new(0, 0, 0, 0)}):Play()
+            btn.BackgroundColor3 = THEME.AccentSoft
+            btn.TextColor3 = THEME.Text
+            local targetY = btn.AbsolutePosition.Y - main.AbsolutePosition.Y
+            local targetH = btn.AbsoluteSize.Y
+            TweenService:Create(activeIndicator, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                Position = UDim2.new(0, 0, 0, targetY),
+                Size = UDim2.new(0, 3, 0, targetH),
+            }):Play()
+        else
+            page.Visible = false
+            btn.BackgroundColor3 = THEME.PanelDark
+            btn.TextColor3 = THEME.Accent
+        end
+    end
+end
+
+onThemeChanged(function()
+    if activeTab then
+        local btn = tabButtons[activeTab]
+        if btn then
+            btn.BackgroundColor3 = THEME.AccentSoft
+            btn.TextColor3 = THEME.Text
+        end
+    end
+end)
+
+local function updatePageCanvas(page)
+    local maxBottom = 0
+    for _, child in ipairs(page:GetChildren()) do
+        if child:IsA("GuiObject") then
+            local bottom = child.Position.Y.Offset + child.Size.Y.Offset
+            if bottom > maxBottom then maxBottom = bottom end
+        end
+    end
+    page.CanvasSize = UDim2.new(0, 0, 0, maxBottom + 30)
+end
+
+for i, section in ipairs(SECTIONS) do
+    local tabBtn = Instance.new("TextButton")
+    tabBtn.Name = section.Name
+    tabBtn.LayoutOrder = i
+    tabBtn.Size = UDim2.new(1, 0, 0, 34)
+    tabBtn.BackgroundColor3 = THEME.PanelDark
+    tabBtn.AutoButtonColor = false
+    tabBtn.Text = "  > " .. section.Name
+    tabBtn.TextXAlignment = Enum.TextXAlignment.Left
+    tabBtn.Font = Enum.Font.RobotoMono
+    tabBtn.TextSize = 14
+    themed(tabBtn, "TextColor3", "Accent")
+    tabBtn.ZIndex = 7
+    tabBtn.Parent = tabListHolder
+
+    local tabStroke = addBorder(tabBtn)
+    local tabCorner = Instance.new("UICorner")
+    tabCorner.CornerRadius = UDim.new(0, 4)
+    tabCorner.Parent = tabBtn
+
+    animatePress(tabBtn, tabStroke)
+    onThemeChanged(function()
+        animateHover(tabBtn, THEME.PanelDark, THEME.AccentSoft)
+    end)
+    animateHover(tabBtn, THEME.PanelDark, THEME.AccentSoft)
+    clickScan(tabBtn)
+
+    tabBtn.MouseButton1Click:Connect(function()
+        setActiveTab(section.Name, section.Cmd)
+    end)
+
+    tabButtons[section.Name] = tabBtn
+
+    local page = Instance.new("ScrollingFrame")
+    page.Name = section.Name .. "_Page"
+    page.Size = UDim2.new(1, 0, 1, 0)
+    page.BackgroundTransparency = 1
+    page.Visible = false
+    page.ZIndex = 6
+    page.BorderSizePixel = 0
+    page.ScrollingDirection = Enum.ScrollingDirection.Y
+    page.ScrollBarThickness = 10
+    themed(page, "ScrollBarImageColor3", "Accent")
+    page.ScrollBarImageTransparency = 0.1
+    page.CanvasSize = UDim2.new(0, 0, 0, 0)
+    page.Parent = content
+
+    local pagePad = Instance.new("UIPadding")
+    pagePad.PaddingTop = UDim.new(0, 16)
+    pagePad.PaddingLeft = UDim.new(0, 18)
+    pagePad.PaddingRight = UDim.new(0, 18)
+    pagePad.Parent = page
+
+    local pageTitle = Instance.new("TextLabel")
+    pageTitle.BackgroundTransparency = 1
+    pageTitle.Size = UDim2.new(1, 0, 0, 26)
+    pageTitle.Font = Enum.Font.RobotoMono
+    pageTitle.TextSize = 20
+    pageTitle.TextXAlignment = Enum.TextXAlignment.Left
+    themed(pageTitle, "TextColor3", "Accent")
+    pageTitle.Text = "## " .. section.Name
+    pageTitle.ZIndex = 6
+    pageTitle.Parent = page
+
+    ------------------------------------------------------------
+    -- РАЗДЕЛ HOME: Скорость игрока
+    ------------------------------------------------------------
+    if section.Name == "HOME" then
+        local y = 40
+        addLabel(page, "// enables custom player speed", y)
+        y = y + 22
+
+        local toggleBg = Instance.new("TextButton")
+        toggleBg.Position = UDim2.new(0, 0, 0, y)
+        toggleBg.Size = UDim2.new(0, 56, 0, 28)
+        themed(toggleBg, "BackgroundColor3", "PanelDark")
+        toggleBg.AutoButtonColor = false
+        toggleBg.Text = ""
+        toggleBg.ZIndex = 6
+        toggleBg.Parent = page
+
+        local toggleCorner = Instance.new("UICorner")
+        toggleCorner.CornerRadius = UDim.new(1, 0)
+        toggleCorner.Parent = toggleBg
+        addBorder(toggleBg)
+
+        local toggleKnob = Instance.new("Frame")
+        toggleKnob.AnchorPoint = Vector2.new(0, 0.5)
+        toggleKnob.Position = UDim2.new(0, 3, 0.5, 0)
+        toggleKnob.Size = UDim2.new(0, 22, 0, 22)
+        themed(toggleKnob, "BackgroundColor3", "AccentDim")
+        toggleKnob.BorderSizePixel = 0
+        toggleKnob.ZIndex = 7
+        toggleKnob.Parent = toggleBg
+
+        local knobCorner = Instance.new("UICorner")
+        knobCorner.CornerRadius = UDim.new(1, 0)
+        knobCorner.Parent = toggleKnob
+
+        y = y + 46
+
+        addLabel(page, "// changes speed value (16 - 100)", y)
+        y = y + 18
+
+        local speedValLabel = Instance.new("TextLabel")
+        speedValLabel.BackgroundTransparency = 1
+        speedValLabel.Position = UDim2.new(0, 210, 0, y - 3)
+        speedValLabel.Size = UDim2.new(0, 50, 0, 20)
+        speedValLabel.Font = Enum.Font.RobotoMono
+        speedValLabel.TextSize = 13
+        themed(speedValLabel, "TextColor3", "Accent")
+        speedValLabel.TextXAlignment = Enum.TextXAlignment.Left
+        speedValLabel.Text = "16"
+        speedValLabel.ZIndex = 6
+        speedValLabel.Parent = page
+
+        local track = Instance.new("Frame")
+        track.Position = UDim2.new(0, 0, 0, y)
+        track.Size = UDim2.new(0, 200, 0, 6)
+        themed(track, "BackgroundColor3", "PanelDark")
+        track.ZIndex = 6
+        track.Parent = page
+
+        local trackCorner = Instance.new("UICorner")
+        trackCorner.CornerRadius = UDim.new(1, 0)
+        trackCorner.Parent = track
+
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.new(0, 0, 1, 0)
+        themed(fill, "BackgroundColor3", "Accent")
+        fill.BorderSizePixel = 0
+        fill.ZIndex = 6
+        fill.Parent = track
+
+        local fillCorner = Instance.new("UICorner")
+        fillCorner.CornerRadius = UDim.new(1, 0)
+        fillCorner.Parent = fill
+
+        local handle = Instance.new("Frame")
+        handle.AnchorPoint = Vector2.new(0.5, 0.5)
+        handle.Position = UDim2.new(0, 0, 0.5, 0)
+        handle.Size = UDim2.new(0, 16, 0, 16)
+        themed(handle, "BackgroundColor3", "Accent")
+        handle.ZIndex = 7
+        handle.Parent = track
+
+        local handleCorner = Instance.new("UICorner")
+        handleCorner.CornerRadius = UDim.new(1, 0)
+        handleCorner.Parent = handle
+
+        local speedActive = false
+        local currentSpeed = 16
+
+        local function updatePlayerSpeed()
+            local char = player.Character
+            if char then
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    if speedActive then
+                        hum.WalkSpeed = currentSpeed
+                    else
+                        hum.WalkSpeed = 16
+                    end
+                end
+            end
+        end
+
+        player.CharacterAdded:Connect(function(newChar)
+            task.wait(0.2)
+            updatePlayerSpeed()
+        end)
+
+        RunService.Heartbeat:Connect(function()
+            if speedActive then
+                local char = player.Character
+                if char then
+                    local hum = char:FindFirstChildOfClass("Humanoid")
+                    if hum and hum.WalkSpeed ~= currentSpeed then
+                        hum.WalkSpeed = currentSpeed
+                    end
+                end
+            end
+        end)
+
+        toggleBg.MouseButton1Click:Connect(function()
+            speedActive = not speedActive
+            if speedActive then
+                TweenService:Create(toggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(1, -25, 0.5, 0)
+                }):Play()
+                TweenService:Create(toggleKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Accent}):Play()
+                TweenService:Create(toggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentSoft}):Play()
+            else
+                TweenService:Create(toggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(0, 3, 0.5, 0)
+                }):Play()
+                TweenService:Create(toggleKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentDim}):Play()
+                TweenService:Create(toggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.PanelDark}):Play()
+            end
+            updatePlayerSpeed()
+        end)
+
+        local dragging = false
+        local function updateSlider(xPos)
+            local trackPos = track.AbsolutePosition.X
+            local trackSize = track.AbsoluteSize.X
+            local rel = math.clamp((xPos - trackPos) / trackSize, 0, 1)
+            
+            fill.Size = UDim2.new(rel, 0, 1, 0)
+            handle.Position = UDim2.new(rel, 0, 0.5, 0)
+            
+            currentSpeed = math.floor(16 + rel * (100 - 16) + 0.5)
+            speedValLabel.Text = tostring(currentSpeed)
+            
+            updatePlayerSpeed()
+        end
+
+        local function beginDrag(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                updateSlider(input.Position.X)
+            end
+        end
+
+        handle.InputBegan:Connect(beginDrag)
+        track.InputBegan:Connect(beginDrag)
+
+        UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+                updateSlider(input.Position.X)
+            end
+        end)
+
+        UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = false
+            end
+        end)
+
+        y = y + 45
+    end
+
+    ------------------------------------------------------------
+    -- РАЗДЕЛ VISUALS: ТОЧНАЯ НАСТРОЙКА ESP
+    ------------------------------------------------------------
+    if section.Name == "VISUALS" then
+        local y = 40
+
+        -- 1. ESP MONSTERS
+        addLabel(page, "// highlights monsters with distance", y)
+        y = y + 22
+
+        local espToggleBg = Instance.new("TextButton")
+        espToggleBg.Position = UDim2.new(0, 0, 0, y)
+        espToggleBg.Size = UDim2.new(0, 56, 0, 28)
+        espToggleBg.BackgroundColor3 = THEME.PanelDark
+        espToggleBg.AutoButtonColor = false
+        espToggleBg.Text = ""
+        espToggleBg.ZIndex = 6
+        espToggleBg.Parent = page
+
+        local espToggleCorner = Instance.new("UICorner")
+        espToggleCorner.CornerRadius = UDim.new(1, 0)
+        espToggleCorner.Parent = espToggleBg
+        addBorder(espToggleBg)
+
+        local espToggleKnob = Instance.new("Frame")
+        espToggleKnob.AnchorPoint = Vector2.new(0, 0.5)
+        espToggleKnob.Position = UDim2.new(0, 3, 0.5, 0)
+        espToggleKnob.Size = UDim2.new(0, 22, 0, 22)
+        themed(espToggleKnob, "BackgroundColor3", "AccentDim")
+        espToggleKnob.BorderSizePixel = 0
+        espToggleKnob.ZIndex = 7
+        espToggleKnob.Parent = espToggleBg
+
+        local espKnobCorner = Instance.new("UICorner")
+        espKnobCorner.CornerRadius = UDim.new(1, 0)
+        espKnobCorner.Parent = espToggleKnob
+
+        local espActive = false
+        local espDrawings = {}
+
+        local function clearEsp()
+            for _, data in pairs(espDrawings) do
+                if data.Highlight then data.Highlight:Destroy() end
+                if data.Billboard then data.Billboard:Destroy() end
+            end
+            espDrawings = {}
+        end
+
+        espToggleBg.MouseButton1Click:Connect(function()
+            espActive = not espActive
+            if espActive then
+                TweenService:Create(espToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(1, -25, 0.5, 0)
+                }):Play()
+                TweenService:Create(espToggleKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Accent}):Play()
+                TweenService:Create(espToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentSoft}):Play()
+            else
+                TweenService:Create(espToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(0, 3, 0.5, 0)
+                }):Play()
+                TweenService:Create(espToggleKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentDim}):Play()
+                TweenService:Create(espToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.PanelDark}):Play()
+                clearEsp()
+            end
+        end)
+
+        y = y + 45
+
+        -- 2. ITEMS ESP
+        addLabel(page, "// highlights items with name & distance", y)
+        y = y + 22
+
+        local itemsToggleBg = Instance.new("TextButton")
+        itemsToggleBg.Position = UDim2.new(0, 0, 0, y)
+        itemsToggleBg.Size = UDim2.new(0, 56, 0, 28)
+        itemsToggleBg.BackgroundColor3 = THEME.PanelDark
+        itemsToggleBg.AutoButtonColor = false
+        itemsToggleBg.Text = ""
+        itemsToggleBg.ZIndex = 6
+        itemsToggleBg.Parent = page
+
+        local itemsToggleCorner = Instance.new("UICorner")
+        itemsToggleCorner.CornerRadius = UDim.new(1, 0)
+        itemsToggleCorner.Parent = itemsToggleBg
+        addBorder(itemsToggleBg)
+
+        local itemsToggleKnob = Instance.new("Frame")
+        itemsToggleKnob.AnchorPoint = Vector2.new(0, 0.5)
+        itemsToggleKnob.Position = UDim2.new(0, 3, 0.5, 0)
+        itemsToggleKnob.Size = UDim2.new(0, 22, 0, 22)
+        themed(itemsToggleKnob, "BackgroundColor3", "AccentDim")
+        itemsToggleKnob.BorderSizePixel = 0
+        itemsToggleKnob.ZIndex = 7
+        itemsToggleKnob.Parent = itemsToggleBg
+
+        local itemsKnobCorner = Instance.new("UICorner")
+        itemsKnobCorner.CornerRadius = UDim.new(1, 0)
+        itemsKnobCorner.Parent = itemsToggleKnob
+
+        local itemsActive = false
+        local itemsDrawings = {}
+
+        local function clearItemsEsp()
+            for _, data in pairs(itemsDrawings) do
+                if data.Highlight then data.Highlight:Destroy() end
+                if data.Billboard then data.Billboard:Destroy() end
+            end
+            itemsDrawings = {}
+        end
+
+        itemsToggleBg.MouseButton1Click:Connect(function()
+            itemsActive = not itemsActive
+            if itemsActive then
+                TweenService:Create(itemsToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(1, -25, 0.5, 0)
+                }):Play()
+                TweenService:Create(itemsToggleKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Accent}):Play()
+                TweenService:Create(itemsToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentSoft}):Play()
+            else
+                TweenService:Create(itemsToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(0, 3, 0.5, 0)
+                }):Play()
+                TweenService:Create(itemsToggleKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentDim}):Play()
+                TweenService:Create(itemsToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.PanelDark}):Play()
+                clearItemsEsp()
+            end
+        end)
+
+        y = y + 45
+
+        -- 3. HOUSES ESP
+        addLabel(page, "// highlights houses with outline only", y)
+        y = y + 22
+
+        local housesToggleBg = Instance.new("TextButton")
+        housesToggleBg.Position = UDim2.new(0, 0, 0, y)
+        housesToggleBg.Size = UDim2.new(0, 56, 0, 28)
+        housesToggleBg.BackgroundColor3 = THEME.PanelDark
+        housesToggleBg.AutoButtonColor = false
+        housesToggleBg.Text = ""
+        housesToggleBg.ZIndex = 6
+        housesToggleBg.Parent = page
+
+        local housesToggleCorner = Instance.new("UICorner")
+        housesToggleCorner.CornerRadius = UDim.new(1, 0)
+        housesToggleCorner.Parent = housesToggleBg
+        addBorder(housesToggleBg)
+
+        local housesToggleKnob = Instance.new("Frame")
+        housesToggleKnob.AnchorPoint = Vector2.new(0, 0.5)
+        housesToggleKnob.Position = UDim2.new(0, 3, 0.5, 0)
+        housesToggleKnob.Size = UDim2.new(0, 22, 0, 22)
+        themed(housesToggleKnob, "BackgroundColor3", "AccentDim")
+        housesToggleKnob.BorderSizePixel = 0
+        housesToggleKnob.ZIndex = 7
+        housesToggleKnob.Parent = housesToggleBg
+
+        local housesKnobCorner = Instance.new("UICorner")
+        housesKnobCorner.CornerRadius = UDim.new(1, 0)
+        housesKnobCorner.Parent = housesToggleKnob
+
+        local housesActive = false
+        local housesDrawings = {}
+
+        local function clearHousesEsp()
+            for _, hl in pairs(housesDrawings) do
+                if hl then hl:Destroy() end
+            end
+            housesDrawings = {}
+        end
+
+        housesToggleBg.MouseButton1Click:Connect(function()
+            housesActive = not housesActive
+            if housesActive then
+                TweenService:Create(housesToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(1, -25, 0.5, 0)
+                }):Play()
+                TweenService:Create(housesToggleKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Accent}):Play()
+                TweenService:Create(housesToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentSoft}):Play()
+            else
+                TweenService:Create(housesToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(0, 3, 0.5, 0)
+                }):Play()
+                TweenService:Create(housesToggleKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentDim}):Play()
+                TweenService:Create(housesToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.PanelDark}):Play()
+                clearHousesEsp()
+            end
+        end)
+
+        y = y + 45
+
+        -- 4. PLAYER ESP SECTION
+        addLabel(page, "// --- PLAYERS ESP ---", y)
+        y = y + 22
+
+        -- BOX
+        addLabel(page, "// BOX", y)
+        y = y + 22
+
+        local pBoxToggleBg = Instance.new("TextButton")
+        pBoxToggleBg.Position = UDim2.new(0, 0, 0, y)
+        pBoxToggleBg.Size = UDim2.new(0, 56, 0, 28)
+        pBoxToggleBg.BackgroundColor3 = THEME.PanelDark
+        pBoxToggleBg.AutoButtonColor = false
+        pBoxToggleBg.Text = ""
+        pBoxToggleBg.ZIndex = 6
+        pBoxToggleBg.Parent = page
+
+        local pBoxCorner = Instance.new("UICorner")
+        pBoxCorner.CornerRadius = UDim.new(1, 0)
+        pBoxCorner.Parent = pBoxToggleBg
+        addBorder(pBoxToggleBg)
+
+        local pBoxKnob = Instance.new("Frame")
+        pBoxKnob.AnchorPoint = Vector2.new(0, 0.5)
+        pBoxKnob.Position = UDim2.new(0, 3, 0.5, 0)
+        pBoxKnob.Size = UDim2.new(0, 22, 0, 22)
+        themed(pBoxKnob, "BackgroundColor3", "AccentDim")
+        pBoxKnob.BorderSizePixel = 0
+        pBoxKnob.ZIndex = 7
+        pBoxKnob.Parent = pBoxToggleBg
+
+        local pBoxKnobCorner = Instance.new("UICorner")
+        pBoxKnobCorner.CornerRadius = UDim.new(1, 0)
+        pBoxKnobCorner.Parent = pBoxKnob
+
+        local playerBoxesActive = false
+        pBoxToggleBg.MouseButton1Click:Connect(function()
+            playerBoxesActive = not playerBoxesActive
+            if playerBoxesActive then
+                TweenService:Create(pBoxKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(1, -25, 0.5, 0)}):Play()
+                TweenService:Create(pBoxKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Accent}):Play()
+                TweenService:Create(pBoxToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentSoft}):Play()
+            else
+                TweenService:Create(pBoxKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 3, 0.5, 0)}):Play()
+                TweenService:Create(pBoxKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentDim}):Play()
+                TweenService:Create(pBoxToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.PanelDark}):Play()
+            end
+        end)
+
+        y = y + 45
+
+        -- TRACER
+        addLabel(page, "// TRACER", y)
+        y = y + 22
+
+        local pTrkToggleBg = Instance.new("TextButton")
+        pTrkToggleBg.Position = UDim2.new(0, 0, 0, y)
+        pTrkToggleBg.Size = UDim2.new(0, 56, 0, 28)
+        pTrkToggleBg.BackgroundColor3 = THEME.PanelDark
+        pTrkToggleBg.AutoButtonColor = false
+        pTrkToggleBg.Text = ""
+        pTrkToggleBg.ZIndex = 6
+        pTrkToggleBg.Parent = page
+
+        local pTrkCorner = Instance.new("UICorner")
+        pTrkCorner.CornerRadius = UDim.new(1, 0)
+        pTrkCorner.Parent = pTrkToggleBg
+        addBorder(pTrkToggleBg)
+
+        local pTrkKnob = Instance.new("Frame")
+        pTrkKnob.AnchorPoint = Vector2.new(0, 0.5)
+        pTrkKnob.Position = UDim2.new(0, 3, 0.5, 0)
+        pTrkKnob.Size = UDim2.new(0, 22, 0, 22)
+        themed(pTrkKnob, "BackgroundColor3", "AccentDim")
+        pTrkKnob.BorderSizePixel = 0
+        pTrkKnob.ZIndex = 7
+        pTrkKnob.Parent = pTrkToggleBg
+
+        local pTrkKnobCorner = Instance.new("UICorner")
+        pTrkKnobCorner.CornerRadius = UDim.new(1, 0)
+        pTrkKnobCorner.Parent = pTrkKnob
+
+        local playerTracersActive = false
+        pTrkToggleBg.MouseButton1Click:Connect(function()
+            playerTracersActive = not playerTracersActive
+            if playerTracersActive then
+                TweenService:Create(pTrkKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(1, -25, 0.5, 0)}):Play()
+                TweenService:Create(pTrkKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Accent}):Play()
+                TweenService:Create(pTrkToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentSoft}):Play()
+            else
+                TweenService:Create(pTrkKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 3, 0.5, 0)}):Play()
+                TweenService:Create(pTrkKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentDim}):Play()
+                TweenService:Create(pTrkToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.PanelDark}):Play()
+            end
+        end)
+
+        y = y + 45
+
+        -- HEALTH
+        addLabel(page, "// HEALTH", y)
+        y = y + 22
+
+        local pHpToggleBg = Instance.new("TextButton")
+        pHpToggleBg.Position = UDim2.new(0, 0, 0, y)
+        pHpToggleBg.Size = UDim2.new(0, 56, 0, 28)
+        pHpToggleBg.BackgroundColor3 = THEME.PanelDark
+        pHpToggleBg.AutoButtonColor = false
+        pHpToggleBg.Text = ""
+        pHpToggleBg.ZIndex = 6
+        pHpToggleBg.Parent = page
+
+        local pHpCorner = Instance.new("UICorner")
+        pHpCorner.CornerRadius = UDim.new(1, 0)
+        pHpCorner.Parent = pHpToggleBg
+        addBorder(pHpToggleBg)
+
+        local pHpKnob = Instance.new("Frame")
+        pHpKnob.AnchorPoint = Vector2.new(0, 0.5)
+        pHpKnob.Position = UDim2.new(0, 3, 0.5, 0)
+        pHpKnob.Size = UDim2.new(0, 22, 0, 22)
+        themed(pHpKnob, "BackgroundColor3", "AccentDim")
+        pHpKnob.BorderSizePixel = 0
+        pHpKnob.ZIndex = 7
+        pHpKnob.Parent = pHpToggleBg
+
+        local pHpKnobCorner = Instance.new("UICorner")
+        pHpKnobCorner.CornerRadius = UDim.new(1, 0)
+        pHpKnobCorner.Parent = pHpKnob
+
+        local playerHpActive = false
+        pHpToggleBg.MouseButton1Click:Connect(function()
+            playerHpActive = not playerHpActive
+            if playerHpActive then
+                TweenService:Create(pHpKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(1, -25, 0.5, 0)}):Play()
+                TweenService:Create(pHpKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.Accent}):Play()
+                TweenService:Create(pHpToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentSoft}):Play()
+            else
+                TweenService:Create(pHpKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 3, 0.5, 0)}):Play()
+                TweenService:Create(pHpKnob, TweenInfo.new(0.2), {BackgroundColor3 = THEME.AccentDim}):Play()
+                TweenService:Create(pHpToggleBg, TweenInfo.new(0.2), {BackgroundColor3 = THEME.PanelDark}):Play()
+            end
+        end)
+
+        local playerEspDrawings = {}
+
+        -- Главный цикл отрисовки
+        RunService.RenderStepped:Connect(function()
+            -- 1. Players ESP (Box, Tracer, HP)
+            local activePlayers = {}
+            if playerBoxesActive or playerTracersActive or playerHpActive then
+                for _, otherPlayer in ipairs(Players:GetPlayers()) do
+                    if otherPlayer ~= player and otherPlayer.Character then
+                        local char = otherPlayer.Character
+                        local rootPart = char:FindFirstChild("HumanoidRootPart")
+                        local hum = char:FindFirstChildOfClass("Humanoid")
+                        if rootPart and hum and hum.Health > 0 then
+                            activePlayers[otherPlayer] = true
+                            local data = playerEspDrawings[otherPlayer]
+                            if not data then
+                                data = {}
+                                data.Tracer = Drawing.new("Line")
+                                data.Tracer.Visible = false
+                                data.Tracer.Thickness = 1.5
+                                data.Tracer.Color = Color3.fromRGB(255, 255, 255)
+
+                                data.Box = Drawing.new("Square")
+                                data.Box.Visible = false
+                                data.Box.Thickness = 1.5
+                                data.Box.Filled = false
+                                data.Box.Color = Color3.fromRGB(255, 255, 255)
+
+                                data.HpText = Drawing.new("Text")
+                                data.HpText.Visible = false
+                                data.HpText.Size = 13
+                                data.HpText.Center = true
+                                data.HpText.Outline = true
+                                data.HpText.Color = Color3.fromRGB(0, 255, 100)
+
+                                playerEspDrawings[otherPlayer] = data
+                            end
+
+                            local vector, onScreen = Camera:WorldToViewportPoint(rootPart.Position)
+                            if onScreen then
+                                local head = char:FindFirstChild("Head")
+                                local headVector = head and Camera:WorldToViewportPoint(head.Position + Vector3.new(0, 0.5, 0)) or vector
+                                local legVector = Camera:WorldToViewportPoint(rootPart.Position - Vector3.new(0, 3, 0))
+                                
+                                local height = math.abs(headVector.Y - legVector.Y)
+                                local width = height / 2
+
+                                if playerBoxesActive and data.Box then
+                                    data.Box.Visible = true
+                                    data.Box.Size = Vector2.new(width, height)
+                                    data.Box.Position = Vector2.new(vector.X - width / 2, headVector.Y)
+                                    data.Box.Color = THEME.Accent
+                                else
+                                    if data.Box then data.Box.Visible = false end
+                                end
+
+                                if playerTracersActive and data.Tracer then
+                                    data.Tracer.Visible = true
+                                    data.Tracer.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+                                    data.Tracer.To = Vector2.new(vector.X, legVector.Y)
+                                    data.Tracer.Color = THEME.Accent
+                                else
+                                    if data.Tracer then data.Tracer.Visible = false end
+                                end
+
+                                if playerHpActive and data.HpText then
+                                    data.HpText.Visible = true
+                                    data.HpText.Text = "HP: " .. math.floor(hum.Health)
+                                    data.HpText.Position = Vector2.new(vector.X, headVector.Y - 16)
+                                    data.HpText.Color = THEME.Accent
+                                else
+                                    if data.HpText then data.HpText.Visible = false end
+                                end
+                            else
+                                if data.Box then data.Box.Visible = false end
+                                if data.Tracer then data.Tracer.Visible = false end
+                                if data.HpText then data.HpText.Visible = false end
+                            end
+                        end
+                    end
+                end
+            end
+
+            for otherPlayer, data in pairs(playerEspDrawings) do
+                if not activePlayers[otherPlayer] then
+                    if data.Tracer then data.Tracer:Remove() end
+                    if data.Box then data.Box:Remove() end
+                    if data.HpText then data.HpText:Remove() end
+                    playerEspDrawings[otherPlayer] = nil
+                end
+            end
+
+            -- 2. Monsters (Чамсы + Дистанция)
+            if espActive then
+                local monstersFolder = Workspace:FindFirstChild("_Monsters")
+                if not monstersFolder then
+                    clearEsp()
+                else
+                    local activeMonsters = {}
+                    for _, monster in ipairs(monstersFolder:GetChildren()) do
+                        activeMonsters[monster] = true
+
+                        local data = espDrawings[monster]
+                        if not data then
+                            local hl = Instance.new("Highlight")
+                            hl.Name = "Bandit9_MonsterESP"
+                            hl.Adornee = monster
+                            hl.FillColor = Color3.fromRGB(255, 0, 0)
+                            hl.FillTransparency = 0.3
+                            hl.OutlineColor = Color3.fromRGB(255, 50, 50)
+                            hl.OutlineTransparency = 0
+                            hl.Parent = monster
+
+                            local bb = Instance.new("BillboardGui")
+                            bb.Name = "Bandit9_MonsterDistance"
+                            bb.Size = UDim2.new(0, 120, 0, 30)
+                            bb.StudsOffset = Vector3.new(0, 3, 0)
+                            bb.AlwaysOnTop = true
+                            bb.Adornee = monster:IsA("Model") and monster.PrimaryPart or monster:FindFirstChildWhichIsA("BasePart")
+                            
+                            local txt = Instance.new("TextLabel")
+                            txt.Size = UDim2.new(1, 0, 1, 0)
+                            txt.BackgroundTransparency = 1
+                            txt.Font = Enum.Font.SourceSansBold
+                            txt.TextSize = 14
+                            txt.TextColor3 = Color3.fromRGB(255, 60, 60)
+                            txt.TextStrokeTransparency = 0
+                            txt.Parent = bb
+                            bb.Parent = screenGui
+
+                            data = {Highlight = hl, Billboard = bb, Text = txt}
+                            espDrawings[monster] = data
+                        end
+
+                        local targetPart = monster:IsA("Model") and monster.PrimaryPart or monster:FindFirstChildWhichIsA("BasePart")
+                        local char = player.Character
+                        local rootPart = char and char:FindFirstChild("HumanoidRootPart")
+
+                        if targetPart and rootPart and data.Billboard and data.Text then
+                            data.Billboard.Enabled = true
+                            data.Billboard.Adornee = targetPart
+                            local dist = (targetPart.Position - rootPart.Position).Magnitude
+                            data.Text.Text = string.format("[%dm]", math.floor(dist))
+                        elseif data.Billboard then
+                            data.Billboard.Enabled = false
+                        end
+                    end
+
+                    for monster, data in pairs(espDrawings) do
+                        if not activeMonsters[monster] then
+                            if data.Highlight then data.Highlight:Destroy() end
+                            if data.Billboard then data.Billboard:Destroy() end
+                            espDrawings[monster] = nil
+                        end
+                    end
+                end
+            end
+
+            -- 3. Items (Чамсы + Название оружия + Дистанция)
+            if itemsActive then
+                local itemsFolder = Workspace:FindFirstChild("_Items")
+                if not itemsFolder then
+                    clearItemsEsp()
+                else
+                    local activeItems = {}
+                    for _, item in ipairs(itemsFolder:GetChildren()) do
+                        activeItems[item] = true
+
+                        local data = itemsDrawings[item]
+                        if not data then
+                            local hl = Instance.new("Highlight")
+                            hl.Name = "Bandit9_ItemESP"
+                            hl.Adornee = item
+                            hl.FillColor = Color3.fromRGB(0, 120, 255)
+                            hl.FillTransparency = 0.3
+                            hl.OutlineColor = Color3.fromRGB(50, 180, 255)
+                            hl.OutlineTransparency = 0
+                            hl.Parent = item
+
+                            local bb = Instance.new("BillboardGui")
+                            bb.Name = "Bandit9_ItemDistanceESP"
+                            bb.Size = UDim2.new(0, 160, 0, 50)
+                            bb.StudsOffset = Vector3.new(0, 2.5, 0)
+                            bb.AlwaysOnTop = true
+                            bb.Adornee = item:IsA("Model") and item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart")
+                            
+                            local txt = Instance.new("TextLabel")
+                            txt.Size = UDim2.new(1, 0, 1, 0)
+                            txt.BackgroundTransparency = 1
+                            txt.Font = Enum.Font.SourceSansBold
+                            txt.TextSize = 14
+                            txt.TextColor3 = Color3.fromRGB(80, 180, 255)
+                            txt.TextStrokeTransparency = 0
+                            txt.Parent = bb
+                            bb.Parent = screenGui
+
+                            data = {Highlight = hl, Billboard = bb, Text = txt}
+                            itemsDrawings[item] = data
+                        end
+
+                        local targetPart = item:IsA("Model") and item.PrimaryPart or item:FindFirstChildWhichIsA("BasePart")
+                        local char = player.Character
+                        local rootPart = char and char:FindFirstChild("HumanoidRootPart")
+
+                        if targetPart and rootPart and data.Billboard and data.Text then
+                            data.Billboard.Enabled = true
+                            data.Billboard.Adornee = targetPart
+                            local dist = (targetPart.Position - rootPart.Position).Magnitude
+                            local safeName = sanitizeName(item.Name)
+                            data.Text.Text = string.format("[%s]\n[%dm]", safeName, math.floor(dist))
+                        elseif data.Billboard then
+                            data.Billboard.Enabled = false
+                        end
+                    end
+
+                    for item, data in pairs(itemsDrawings) do
+                        if not activeItems[item] then
+                            if data.Highlight then data.Highlight:Destroy() end
+                            if data.Billboard then data.Billboard:Destroy() end
+                            itemsDrawings[item] = nil
+                        end
+                    end
+                end
+            end
+
+            -- 4. Houses (Только чамсы без текста)
+            if housesActive then
+                local mapFolder = Workspace:FindFirstChild("_Map")
+                local structuresFolder = mapFolder and mapFolder:FindFirstChild("Structures")
+                if not structuresFolder then
+                    clearHousesEsp()
+                else
+                    local activeHouses = {}
+                    for _, house in ipairs(structuresFolder:GetChildren()) do
+                        activeHouses[house] = true
+                        if not housesDrawings[house] then
+                            local hl = Instance.new("Highlight")
+                            hl.Name = "Bandit9_HouseESP"
+                            hl.Adornee = house
+                            hl.FillTransparency = 1
+                            hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+                            hl.OutlineTransparency = 0
+                            hl.Parent = house
+                            housesDrawings[house] = hl
+                        end
+                    end
+                    for house, hl in pairs(housesDrawings) do
+                        if not activeHouses[house] then
+                            if hl then hl:Destroy() end
+                            housesDrawings[house] = nil
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    updatePageCanvas(page)
+    pages[section.Name] = page
+end
+
+------------------------------------------------------------
+-- BOOT-ЛОГ И УПРАВЛЕНИЕ ОТКРЫТИЕМ
+------------------------------------------------------------
+local bootFrame = Instance.new("Frame")
+bootFrame.Name = "BootLog"
+bootFrame.Size = UDim2.new(1, 0, 1, 0)
+themed(bootFrame, "BackgroundColor3", "Bg")
+bootFrame.BorderSizePixel = 0
+bootFrame.ZIndex = 15
+bootFrame.Visible = false
+bootFrame.Parent = main
+
+local bootPad = Instance.new("UIPadding")
+bootPad.PaddingTop = UDim.new(0, 16)
+bootPad.PaddingLeft = UDim.new(0, 16)
+bootPad.Parent = bootFrame
+
+local bootLabel = Instance.new("TextLabel")
+bootLabel.BackgroundTransparency = 1
+bootLabel.Size = UDim2.new(1, -20, 1, -20)
+bootLabel.Font = Enum.Font.RobotoMono
+bootLabel.TextSize = 14
+themed(bootLabel, "TextColor3", "Accent")
+bootLabel.TextXAlignment = Enum.TextXAlignment.Left
+bootLabel.TextYAlignment = Enum.TextYAlignment.Top
+bootLabel.TextWrapped = true
+bootLabel.Text = ""
+bootLabel.ZIndex = 15
+bootLabel.Parent = bootFrame
+
+local BOOT_LINES = {
+    "> connecting to bandit9.core ...",
+    "> access token accepted",
+    "> loading modules [player] [visual] [config] ...",
+    "> decrypting interface ...",
+    "> welcome, " .. (player.Name or "user"),
+}
+
+local function playBootSequence(onDone)
+    bootFrame.Visible = true
+    bootFrame.BackgroundTransparency = 0
+    bootLabel.TextTransparency = 0
+    bootLabel.Text = ""
+    task.spawn(function()
+        local full = ""
+        for _, line in ipairs(BOOT_LINES) do
+            for i = 1, #line do
+                bootLabel.Text = full .. string.sub(line, 1, i) .. "_"
+                task.wait(0.008)
+            end
+            full = full .. line .. "\n"
+            bootLabel.Text = full
+            task.wait(0.15)
+        end
+        task.wait(0.25)
+        TweenService:Create(bootFrame, TweenInfo.new(0.3), {BackgroundTransparency = 1}):Play()
+        TweenService:Create(bootLabel, TweenInfo.new(0.3), {TextTransparency = 1}):Play()
+        task.wait(0.3)
+        bootFrame.Visible = false
+        if onDone then onDone() end
+    end)
+end
+
+local SHUTDOWN_LINES = {
+    "> saving session ...",
+    "> closing modules [player] [visual] [config] ...",
+    "> connection terminated_",
+}
+
+local function playShutdownSequence(onDone)
+    bootFrame.Visible = true
+    bootFrame.BackgroundTransparency = 0
+    bootLabel.TextTransparency = 0
+    bootLabel.Text = ""
+    task.spawn(function()
+        local full = ""
+        for _, line in ipairs(SHUTDOWN_LINES) do
+            for i = 1, #line do
+                bootLabel.Text = full .. string.sub(line, 1, i) .. "_"
+                task.wait(0.006)
+            end
+            full = full .. line .. "\n"
+            bootLabel.Text = full
+            task.wait(0.12)
+        end
+        task.wait(0.15)
+        if onDone then onDone() end
+    end)
+end
+
+local function glitchShake(frame, duration)
+    duration = duration or 0.25
+    local originalPos = frame.Position
+    task.spawn(function()
+        local t = 0
+        while t < duration do
+            local dx = math.random(-4, 4)
+            local dy = math.random(-3, 3)
+            frame.Position = originalPos + UDim2.new(0, dx, 0, dy)
+            task.wait(0.03)
+            t = t + 0.03
+        end
+        frame.Position = originalPos
+    end)
+end
+
+local isOpen = false
+local closing = false
+local targetSize = UDim2.new(0, 560, 0, 360)
+
+local function openMenu()
+    if isOpen or closing then return end
+    isOpen = true
+
+    matrixHolder.Visible = true
+    startMatrix()
+    for _, c in ipairs(columns) do
+        c.label.TextTransparency = 1
+        TweenService:Create(c.label, TweenInfo.new(0.6, Enum.EasingStyle.Quad), {TextTransparency = 0.15}):Play()
+    end
+
+    main.Visible = true
+    main.Size = UDim2.new(0, 0, 0, 0)
+    main.BackgroundTransparency = 0
+    main.Rotation = -3
+
+    TweenService:Create(main, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = targetSize,
+        Rotation = 0,
+    }):Play()
+
+    TweenService:Create(mainStroke, TweenInfo.new(0.4), {Transparency = 0.1}):Play()
+    TweenService:Create(glow1, TweenInfo.new(0.4), {Transparency = 0.85}):Play()
+
+    TweenService:Create(watermark, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Position = UDim2.new(0.5, 0, 0, 8)
+    }):Play()
+
+    task.delay(0.15, function() glitchShake(main, 0.2) end)
+
+    playBootSequence(function()
+        if not activeTab then
+            setActiveTab(SECTIONS[1].Name, SECTIONS[1].Cmd)
+        end
+        showToast()
+    end)
+end
+
+local function closeMenu()
+    if not isOpen or closing then return end
+    closing = true
+
+    playShutdownSequence(function()
+        isOpen = false
+        glitchShake(main, 0.18)
+
+        task.delay(0.12, function()
+            local tw = TweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
+                Size = UDim2.new(0, 0, 0, 0),
+                Rotation = 4,
+            })
+            TweenService:Create(mainStroke, TweenInfo.new(0.25), {Transparency = 1}):Play()
+            TweenService:Create(glow1, TweenInfo.new(0.25), {Transparency = 1}):Play()
+            TweenService:Create(watermark, TweenInfo.new(0.3), {
+                Position = UDim2.new(0.5, 0, 0, -40)
+            }):Play()
+
+            for _, c in ipairs(columns) do
+                TweenService:Create(c.label, TweenInfo.new(0.35, Enum.EasingStyle.Quad), {TextTransparency = 1}):Play()
+            end
+
+            tw:Play()
+            tw.Completed:Connect(function()
+                main.Visible = false
+                main.Rotation = 0
+                matrixHolder.Visible = false
+                stopMatrix()
+                activeTab = nil
+                bootFrame.Visible = false
+                closing = false
+            end)
+        end)
+    end)
+end
+
+local function toggleMenu()
+    if closing then return end
+    if isOpen then closeMenu() else openMenu() end
+end
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == KEY_TO_TOGGLE then
+        toggleMenu()
+    end
+end)
+
+task.wait(0.5)
+openMenu()
