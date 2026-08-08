@@ -1,5 +1,5 @@
 -- ============================================================
--- BANDIT9 :: TERMINAL MENU (v29.1 — FIXED PLAYER ESP LABELS)
+-- BANDIT9 :: TERMINAL MENU (v29.2 — WITH CLICK SOUNDS)
 -- Положи этот LocalScript в StarterPlayerScripts.
 -- ============================================================
 
@@ -9,9 +9,23 @@ local UserInputService  = game:GetService("UserInputService")
 local RunService        = game:GetService("RunService")
 local Workspace         = game:GetService("Workspace")
 local Camera            = Workspace.CurrentCamera
+local SoundService      = game:GetService("SoundService")
 
 local player   = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
+
+------------------------------------------------------------
+-- ЗВУК КЛИКА
+------------------------------------------------------------
+local clickSound = Instance.new("Sound")
+clickSound.Name = "Bandit9_ClickSound"
+clickSound.SoundId = "rbxassetid://102855535543930"
+clickSound.Volume = 0.5
+clickSound.Parent = SoundService
+
+local function playClick()
+    clickSound:Play()
+end
 
 ------------------------------------------------------------
 -- НАСТРОЙКИ
@@ -526,6 +540,7 @@ local function animatePress(button, stroke)
     local originalThickness = stroke and stroke.Thickness or 1
     local originalTransparency = stroke and stroke.Transparency or 0.3
     button.MouseButton1Down:Connect(function()
+        playClick()
         TweenService:Create(button, TweenInfo.new(0.07, Enum.EasingStyle.Quad), {
             Size = button.Size - UDim2.new(0, 4, 0, 3)
         }):Play()
@@ -651,6 +666,7 @@ for i, themeName in ipairs(THEME_ORDER) do
     themeSwatches[themeName] = checkDot
 
     swatchBtn.MouseButton1Click:Connect(function()
+        playClick()
         applyTheme(themeName)
         for name, dot in pairs(themeSwatches) do
             dot.BackgroundTransparency = (name == themeName) and 0 or 1
@@ -661,6 +677,7 @@ end
 local themePanelOpen = false
 local themePanelTargetSize = UDim2.new(0, 140, 0, #THEME_ORDER * 32 + 12)
 settingsBtn.MouseButton1Click:Connect(function()
+    playClick()
     themePanelOpen = not themePanelOpen
     if themePanelOpen then
         themePanel.Visible = true
@@ -782,6 +799,7 @@ for i, section in ipairs(SECTIONS) do
     clickScan(tabBtn)
 
     tabBtn.MouseButton1Click:Connect(function()
+        playClick()
         setActiveTab(section.Name, section.Cmd)
     end)
 
@@ -939,6 +957,7 @@ for i, section in ipairs(SECTIONS) do
         end)
 
         toggleBg.MouseButton1Click:Connect(function()
+            playClick()
             speedActive = not speedActive
             if speedActive then
                 TweenService:Create(toggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -1045,6 +1064,7 @@ for i, section in ipairs(SECTIONS) do
         end
 
         espToggleBg.MouseButton1Click:Connect(function()
+            playClick()
             espActive = not espActive
             if espActive then
                 TweenService:Create(espToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -1107,6 +1127,7 @@ for i, section in ipairs(SECTIONS) do
         end
 
         itemsToggleBg.MouseButton1Click:Connect(function()
+            playClick()
             itemsActive = not itemsActive
             if itemsActive then
                 TweenService:Create(itemsToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -1168,6 +1189,7 @@ for i, section in ipairs(SECTIONS) do
         end
 
         housesToggleBg.MouseButton1Click:Connect(function()
+            playClick()
             housesActive = not housesActive
             if housesActive then
                 TweenService:Create(housesToggleKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
@@ -1224,6 +1246,7 @@ for i, section in ipairs(SECTIONS) do
 
         local playerBoxesActive = false
         pBoxToggleBg.MouseButton1Click:Connect(function()
+            playClick()
             playerBoxesActive = not playerBoxesActive
             if playerBoxesActive then
                 TweenService:Create(pBoxKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(1, -25, 0.5, 0)}):Play()
@@ -1271,6 +1294,7 @@ for i, section in ipairs(SECTIONS) do
 
         local playerTracersActive = false
         pTrkToggleBg.MouseButton1Click:Connect(function()
+            playClick()
             playerTracersActive = not playerTracersActive
             if playerTracersActive then
                 TweenService:Create(pTrkKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(1, -25, 0.5, 0)}):Play()
@@ -1318,6 +1342,7 @@ for i, section in ipairs(SECTIONS) do
 
         local playerHpActive = false
         pHpToggleBg.MouseButton1Click:Connect(function()
+            playClick()
             playerHpActive = not playerHpActive
             if playerHpActive then
                 TweenService:Create(pHpKnob, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(1, -25, 0.5, 0)}):Play()
